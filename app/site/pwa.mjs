@@ -1,4 +1,4 @@
-// pwa.mjs [SITE]     : makes the exported site installable and usable offline (Node 22+). Run last, on a fresh export.
+// pwa.mjs [SITE]     : makes the exported site installable and usable offline (Node 22+). Run last.
 // pwa.mjs check URL  : once online, tells whether the host serves the files the worker expects.
 //
 // It writes service-worker.js, which knows each file of the site by the hash of its content: a file is taken from the
@@ -12,15 +12,22 @@ const hashOf = (bytes) => createHash('sha256').update(bytes).digest('hex').slice
 
 if (process.argv[2] === 'check') {
     const site = process.argv[3].replace(/\/?$/, '/');
-    const worker = await (await fetch(`${site}service-worker.js`, { cache: 'no-store' })).text();
-    const files = JSON.parse(/const FILES = (.*);/.exec(worker)[1]);
-    const wrong = [];
-    const names = JSON.parse(/const CORE = (.*);/.exec(worker)[1]);
-    await Promise.all(names.map(async (name) => {
-        const answer = await fetch(`${site}${name}?v=${files[name]}`);
-        if (!answer.ok || hashOf(Buffer.from(await answer.arrayBuffer())) !== files[name]) wrong.push(`${name} (${answer.status})`);
+    const answer = await fetch(`${site}service-worker.js`, { cache: 'no-store' });
+    const worker = answer.ok ? await answer.text() : '';
+    const read = (name) => JSON.parse(new RegExp(`const ${name} = (.*);`).exec(worker)?.[1] ?? 'null');
+    const files = read('FILES'), core = new Set(read('CORE'));
+    if (!files) {
+        console.log(`${site}service-worker.js (${answer.status}) was not written by pwa.mjs`);
+        process.exit(1);
+    }
+    const wrong = [], left = Object.keys(files);
+    await Promise.all(Array.from({ length: 12 }, async () => {
+        for (let name; (name = left.shift()); ) {
+            const file = await fetch(`${site}${name}?v=${files[name]}`);
+            if (!file.ok || hashOf(Buffer.from(await file.arrayBuffer())) !== files[name]) wrong.push(`${name} (${file.status}${core.has(name) ? ', blocks the update' : ', not kept offline'})`);
+        }
     }));
-    console.log(`version ${/const VERSION = '(.*)'/.exec(worker)[1]}: ${names.length - wrong.length} of ${names.length} files as expected`, wrong.join(', '));
+    console.log(`version ${/const VERSION = '(.*)'/.exec(worker)[1]}: ${Object.keys(files).length - wrong.length} of ${Object.keys(files).length} files as expected`, wrong.join(', '));
     process.exit(wrong.length ? 1 : 0);
 }
 
@@ -28,8 +35,9 @@ const { default: config } = await import('./pwa.config.mjs');
 const site = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '.kobweb/site'));
 const workerFile = path.join(site, 'service-worker.js');
 // What the site's own worker does, notifications for example, is kept after the cache
-const own = existsSync(workerFile) ? readFileSync(workerFile, 'utf8') : '';
-if (own.includes('const FILES = ')) throw new Error('Already done: export the site again first');
+const OWN = "// The site's own worker\n";
+const found = existsSync(workerFile) ? readFileSync(workerFile, 'utf8') : '';
+const own = (found.startsWith('// Written by pwa.mjs') ? found.slice(found.indexOf(OWN) + OWN.length) : found).trim();
 // The path the site was exported for, "" at the root of its host
 const home = readFileSync(path.join(site, 'index.html'), 'utf8');
 const root = (/<script src="([^":]*)\/[^/"]+\.js"><\/script>\s*<\/body>/.exec(home) ?? /<link rel="preload" as="script" href="([^":]*)\/[^/"]+\.js"/.exec(home))[1];
@@ -69,7 +77,8 @@ addEventListener('load', async () => {
 
 for (const page of readdirSync(site, { recursive: true }).filter((name) => name.endsWith('.html') && !apart(name))) {
     const file = path.join(site, page);
-    writeFileSync(file, readFileSync(file, 'utf8').replace('</head>', () => `<script>${register}</script></head>`));
+    const html = readFileSync(file, 'utf8').replace(/<script id="pwa">[\s\S]*?<\/script>/, '');
+    writeFileSync(file, html.replace('</head>', () => `<script id="pwa">${register}</script></head>`));
 }
 
 const names = readdirSync(site, { recursive: true })
@@ -78,7 +87,7 @@ const names = readdirSync(site, { recursive: true })
     .sort();
 const files = Object.fromEntries(names.map((name) => [name, hashOf(readFileSync(path.join(site, name)))]));
 const core = names.filter((name) => !apart(name) && /\.(html|js|css|webmanifest)$/.test(name) || config.core.some((pattern) => pattern.test(name)));
-const version = hashOf(JSON.stringify(files) + own);
+const version = hashOf(JSON.stringify([files, core, config.data, config.pictures]) + own);
 
 writeFileSync(workerFile, `// Written by pwa.mjs
 const VERSION = '${version}';
@@ -169,7 +178,7 @@ self.addEventListener('message', (event) => {
         else if (isData(url) || /\\.(png|jpe?g|webp|avif|svg)$/.test(url.pathname) || PICTURES.some((start) => address.startsWith(start))) event.waitUntil(seen(new Request(address), true).catch(() => {}));
     }
 });
-${own.replace(/^\s*\/\/.*\n/gm, '').trim()}
+${OWN}${own}
 `);
 const weight = core.reduce((sum, name) => sum + statSync(path.join(site, name)).size, 0);
 console.log(`version ${version}: ${names.length} files known, ${core.length} kept from the first visit (${Math.round(weight / 1024)} KB before compression)`);
