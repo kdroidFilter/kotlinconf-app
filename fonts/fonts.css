@@ -1,0 +1,20 @@
+@font-face {
+    font-family: "JetBrains Sans";
+    font-weight: 400;
+    font-display: swap;
+    src: url("jetbrains_sans_regular.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "JetBrains Sans";
+    font-weight: 600;
+    font-display: swap;
+    src: url("jetbrains_sans_semibold.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "JetBrains Sans";
+    font-weight: 700;
+    font-display: swap;
+    src: url("jetbrains_sans_bold.ttf") format("truetype");
+}
