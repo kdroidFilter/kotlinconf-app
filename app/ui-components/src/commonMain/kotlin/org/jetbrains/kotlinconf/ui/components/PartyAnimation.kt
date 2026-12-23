@@ -64,19 +64,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
-import kotlin.random.Random
-import kotlin.time.Duration.Companion.seconds
 
 private const val TwoPi: Float = 6.2831855f
 
-private val PartyPalette = listOf(
-    Color(0xFF8F00E7),
-    Color(0xFFC202D7),
-    Color(0xFFE00189),
-    Color(0xFFFF5A13),
-    Color(0xFFFFD12E),
-    Color(0xFF00D1FF),
-)
+private val PartyPalette = PartyScene.palette.map { Color(it) }
 
 private fun partyLightColor(color: Color, darkTheme: Boolean): Color =
     if (darkTheme) color else lerp(color, Color.White, 0.38f)
@@ -101,11 +92,6 @@ private fun PartyAnimation(
     }
 }
 
-private const val CannonMinTapsAtMax = 4
-private const val CannonResetIntensity = 0.5f
-private const val CannonDurationMs = 2200
-private val CannonCooldown = 10.seconds
-
 @Composable
 fun PartyEventCard(
     active: Boolean,
@@ -116,39 +102,29 @@ fun PartyEventCard(
     val intensity = remember { Animatable(0f) }
     val cannon = remember { Animatable(1f) }
     var cannonReady by remember { mutableStateOf(true) }
-    var tapsAtMax by remember { mutableStateOf(0) }
+    val taps = remember { PartyTaps() }
     val interactionSource = remember { MutableInteractionSource() }
     val intensityProvider = remember { { intensity.value } }
     val cannonProvider = remember { { cannon.value } }
 
     val onPartyTap = remember {
         {
-            val pre = intensity.value
-            val target = (pre + 0.35f).coerceAtMost(1f)
-
-            if (pre < CannonResetIntensity) tapsAtMax = 0
-            if (target >= 1f) tapsAtMax += 1
-
+            val reaction = taps.onTap(intensity.value, cannonReady)
             coroutineScope.launch {
-                intensity.animateTo(target, tween(160))
+                intensity.animateTo(reaction.intensity, tween(160))
                 intensity.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(
-                        durationMillis = (12000 + target * 18000).toInt(),
-                        easing = EaseOutCubic,
-                    ),
+                    animationSpec = tween(durationMillis = reaction.coolDownMs, easing = EaseOutCubic),
                 )
             }
-
-            if (tapsAtMax >= CannonMinTapsAtMax && cannonReady) {
+            if (reaction.firesCannon) {
                 cannonReady = false
-                tapsAtMax = 0
                 coroutineScope.launch {
                     cannon.snapTo(0f)
-                    cannon.animateTo(1f, tween(CannonDurationMs))
+                    cannon.animateTo(1f, tween(PartyScene.CANNON_MS))
                 }
                 coroutineScope.launch {
-                    delay(CannonCooldown)
+                    delay(PartyScene.CANNON_COOLDOWN_MS)
                     cannonReady = true
                 }
             }
@@ -199,28 +175,6 @@ fun PartyEventCard(
     }
 }
 
-private data class LightSpot(
-    val centerXF: Float,
-    val centerYF: Float,
-    val orbitRadiusF: Float,
-    val orbitCycles: Int,
-    val orbitPhase: Float,
-    val pulseBase: Float,
-    val pulseAmp: Float,
-    val colorPhase: Float,
-)
-
-private val LightSpots = listOf(
-    LightSpot(0.18f, 0.32f, 0.16f, 1, 0.0f, 0.55f, 0.12f, 0.0f),
-    LightSpot(0.52f, 0.72f, 0.22f, 1, 1.1f, 0.60f, 0.14f, 0.35f),
-    LightSpot(0.82f, 0.28f, 0.14f, 2, 2.0f, 0.50f, 0.16f, 0.70f),
-    LightSpot(0.28f, 0.82f, 0.20f, 1, 3.0f, 0.55f, 0.12f, 1.15f),
-    LightSpot(0.70f, 0.50f, 0.12f, 2, 3.9f, 0.45f, 0.15f, 1.60f),
-    LightSpot(0.08f, 0.58f, 0.18f, 1, 4.7f, 0.50f, 0.13f, 2.10f),
-    LightSpot(0.92f, 0.68f, 0.16f, 2, 5.4f, 0.55f, 0.14f, 2.55f),
-    LightSpot(0.50f, 0.18f, 0.14f, 1, 0.6f, 0.50f, 0.12f, 3.00f),
-)
-
 @Composable
 private fun PartyLights(
     modifier: Modifier = Modifier,
@@ -232,7 +186,7 @@ private fun PartyLights(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(9000, easing = LinearEasing),
+            animation = tween(PartyScene.LIGHTS_LOOP_MS, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "party-lights-time",
@@ -246,7 +200,7 @@ private fun PartyLights(
         val minDim = size.minDimension
         val paletteSize = PartyPalette.size
 
-        LightSpots.forEach { spot ->
+        PartyScene.lights.forEach { spot ->
             val orbitAngle = time * spot.orbitCycles * TwoPi + spot.orbitPhase
             val orbitR = minDim * spot.orbitRadiusF * orbitBoost
             val cx = spot.centerXF * size.width + cos(orbitAngle) * orbitR
@@ -350,25 +304,6 @@ private fun PartyLights(
     }
 }
 
-private enum class KodeeStyle { Bouncer, Dancer }
-
-private data class KodeeSpec(
-    val xF: Float,
-    val yF: Float,
-    val sizeDp: Int,
-    val style: KodeeStyle,
-    val phase: Float,
-    val flipped: Boolean,
-)
-
-private val Kodees = listOf(
-    KodeeSpec(0.08f, 0.68f, 54, KodeeStyle.Bouncer, 0f, false),
-    KodeeSpec(0.26f, 0.50f, 44, KodeeStyle.Dancer, 0.8f, true),
-    KodeeSpec(0.48f, 0.65f, 58, KodeeStyle.Bouncer, 1.7f, false),
-    KodeeSpec(0.72f, 0.52f, 46, KodeeStyle.Dancer, 2.5f, false),
-    KodeeSpec(0.90f, 0.68f, 50, KodeeStyle.Bouncer, 3.3f, true),
-)
-
 @Composable
 private fun PartyKodees(
     modifier: Modifier = Modifier,
@@ -381,14 +316,14 @@ private fun PartyKodees(
         initialValue = 0f,
         targetValue = TwoPi,
         animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = LinearEasing),
+            animation = tween(PartyScene.KODEES_LOOP_MS, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "kodee-time",
     )
 
     Box(modifier = modifier) {
-        Kodees.forEach { k ->
+        PartyScene.kodees.forEach { k ->
             val flipSign = if (k.flipped) -1f else 1f
             val sizeDp = k.sizeDp.dp
 
@@ -435,50 +370,6 @@ private fun PartyKodees(
     }
 }
 
-private enum class ConfettiShape { Rectangle, Circle, Triangle, Strip }
-
-private data class ConfettiParticle(
-    val xF: Float,
-    val sizeDp: Float,
-    val rotSpeed: Float,
-    val rotStart: Float,
-    val color: Color,
-    val phase: Float,
-    val driftDp: Float,
-    val driftFreq: Float,
-    val shape: ConfettiShape,
-    val cyclesPerLoop: Int,
-    val aspect: Float,
-    val revealThreshold: Float,
-)
-
-private const val ConfettiStart = 0.2f
-private const val DefaultConfettiIntensity = 0.3f
-private const val ConfettiRevealBand = 0.18f
-
-private val ConfettiParticles: List<ConfettiParticle> = run {
-    val rng = Random(1337)
-    val shapes = ConfettiShape.entries
-    val count = 56
-    List(count) { index ->
-        val revealThreshold = ConfettiStart +
-            (1f - ConfettiStart) * (index.toFloat() / count)
-        ConfettiParticle(
-            xF = rng.nextFloat(),
-            sizeDp = 5f + rng.nextFloat() * 7f,
-            rotSpeed = (rng.nextFloat() * 2f - 1f) * 3.2f,
-            rotStart = rng.nextFloat() * 360f,
-            color = PartyPalette[rng.nextInt(PartyPalette.size)],
-            phase = rng.nextFloat(),
-            driftDp = 8f + rng.nextFloat() * 18f,
-            driftFreq = 0.7f + rng.nextFloat() * 1.3f,
-            shape = shapes[rng.nextInt(shapes.size)],
-            cyclesPerLoop = 1 + rng.nextInt(3),
-            aspect = 0.35f + rng.nextFloat() * 0.55f,
-            revealThreshold = revealThreshold,
-        )
-    }
-}
 
 @Composable
 private fun Confetti(
@@ -490,7 +381,7 @@ private fun Confetti(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(6000, easing = LinearEasing),
+            animation = tween(PartyScene.CONFETTI_LOOP_MS, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "confetti-progress",
@@ -498,19 +389,19 @@ private fun Confetti(
     val triangle = remember { Path() }
 
     Canvas(modifier = modifier) {
-        val i = intensity().coerceAtLeast(DefaultConfettiIntensity)
-        if (i < ConfettiStart) return@Canvas
+        val i = intensity().coerceAtLeast(PartyScene.CONFETTI_DEFAULT_INTENSITY)
+        if (i < PartyScene.CONFETTI_START) return@Canvas
 
         val sizeBoost = 1f + i * 0.45f
         val driftBoost = 1f + i * 0.5f
         val canvasWidth = size.width
         val canvasHeight = size.height
 
-        for (p in ConfettiParticles) {
+        for (p in PartyScene.confetti) {
             // Particles are sorted by ascending revealThreshold; once one doesn't
             // pass, none of the remaining will either, so we can stop iterating.
             if (i < p.revealThreshold) break
-            val particleAlpha = ((i - p.revealThreshold) / ConfettiRevealBand).coerceIn(0f, 1f)
+            val particleAlpha = ((i - p.revealThreshold) / PartyScene.CONFETTI_REVEAL_BAND).coerceIn(0f, 1f)
 
             val t = (progress * p.cyclesPerLoop + p.phase).mod(1f)
             val sizePx = p.sizeDp.dp.toPx() * sizeBoost
@@ -527,7 +418,7 @@ private fun Confetti(
                     ConfettiShape.Rectangle -> {
                         val h = sizePx * p.aspect
                         drawRect(
-                            color = p.color,
+                            color = PartyPalette[p.colorIndex],
                             topLeft = Offset(x - sizePx / 2f, y - h / 2f),
                             size = Size(sizePx, h),
                             alpha = particleAlpha,
@@ -535,7 +426,7 @@ private fun Confetti(
                     }
                     ConfettiShape.Circle -> {
                         drawCircle(
-                            color = p.color,
+                            color = PartyPalette[p.colorIndex],
                             radius = sizePx / 2f,
                             center = Offset(x, y),
                             alpha = particleAlpha,
@@ -548,13 +439,13 @@ private fun Confetti(
                         triangle.lineTo(x - r, y + r)
                         triangle.lineTo(x + r, y + r)
                         triangle.close()
-                        drawPath(triangle, p.color, alpha = particleAlpha)
+                        drawPath(triangle, PartyPalette[p.colorIndex], alpha = particleAlpha)
                     }
                     ConfettiShape.Strip -> {
                         val w = sizePx * 1.3f
                         val h = sizePx * 0.22f
                         drawRect(
-                            color = p.color,
+                            color = PartyPalette[p.colorIndex],
                             topLeft = Offset(x - w / 2f, y - h / 2f),
                             size = Size(w, h),
                             alpha = particleAlpha,
@@ -563,37 +454,6 @@ private fun Confetti(
                 }
             }
         }
-    }
-}
-
-private data class CannonParticle(
-    val fromLeft: Boolean,
-    val angle: Float,
-    val speed: Float,
-    val sizeDp: Float,
-    val rotStart: Float,
-    val rotSpeed: Float,
-    val launchDelay: Float,
-)
-
-private val CannonParticles: List<CannonParticle> = run {
-    val rng = Random(4242)
-    val count = 32
-    val leftBase = -1.309f
-    val rightBase = -1.833f
-    val spread = 0.9f
-    List(count) { index ->
-        val fromLeft = index % 2 == 0
-        val base = if (fromLeft) leftBase else rightBase
-        CannonParticle(
-            fromLeft = fromLeft,
-            angle = base + (rng.nextFloat() - 0.5f) * spread,
-            speed = 0.6f + rng.nextFloat() * 0.45f,
-            sizeDp = 14f + rng.nextFloat() * 8f,
-            rotStart = rng.nextFloat() * 360f,
-            rotSpeed = (rng.nextFloat() * 2f - 1f) * 540f,
-            launchDelay = rng.nextFloat() * 0.1f,
-        )
     }
 }
 
@@ -617,7 +477,7 @@ private fun KodeeCannon(
         val rightX = size.width
         val originY = size.height
 
-        CannonParticles.forEach { particle ->
+        PartyScene.cannon.forEach { particle ->
             val localT = (p - particle.launchDelay) / (1f - particle.launchDelay)
             if (localT <= 0f) return@forEach
             val t = localT.coerceAtMost(1f)

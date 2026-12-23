@@ -47,10 +47,6 @@ private val NowButtonShape = RoundedCornerShape(
     bottomEndPercent = 50,
 )
 
-enum class NowButtonState {
-    Before, Current, After,
-}
-
 @Composable
 fun NowButton(
     time: NowButtonState,

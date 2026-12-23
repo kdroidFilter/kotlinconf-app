@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.kotlinconf.MapData
@@ -70,15 +71,6 @@ import org.jetbrains.kotlinconf.utils.bottomInsetPadding
 import org.jetbrains.kotlinconf.utils.plus
 import org.jetbrains.kotlinconf.utils.topInsetPadding
 import kotlin.math.sqrt
-
-/**
- * Converts an offset containing x and y percentage locations within the SVG (0f..1f)
- * into real offset values from the middle of the SVG image.
- */
-private fun Offset.asSvgOffset(svg: Svg) = Offset(
-    svg.width / 2 - svg.width * this.x,
-    svg.height / 2 - svg.height * this.y
-)
 
 @Composable
 fun NestedMapScreen(
@@ -143,10 +135,6 @@ private fun MapScreenImpl(
             val mapData = content.mapData
             val room = roomName?.let { mapData.rooms[it] }
             val initialFloorIndex = room?.floorIndex ?: mapData.defaultFloorIndex
-            val initialOffset = Offset(
-                room?.offsetX ?: mapData.defaultOffsetX,
-                room?.offsetY ?: mapData.defaultOffsetY,
-            )
 
             var floorIndex by rememberSaveable { mutableStateOf(initialFloorIndex) }
             val floor = mapData.floors.getOrNull(floorIndex) ?: return@ErrorLoadingContent
@@ -169,12 +157,18 @@ private fun MapScreenImpl(
                 val scaleAdjustment =
                     remember { sqrt(containerSize.width / svg.width * (containerSize.height / svg.height)) }
 
+                val navigator = remember(svg) {
+                    MapNavigator(
+                        width = svg.width,
+                        height = svg.height,
+                        zoomRange = (mapData.minZoom * scaleAdjustment)..(mapData.maxZoom * scaleAdjustment),
+                    )
+                }
                 val venueAddress = mapData.venueAddress
                 MapWithControls(
                     svg = svg,
-                    initialZoom = mapData.initialZoom * scaleAdjustment,
-                    initialOffset = initialOffset.asSvgOffset(svg),
-                    zoomRange = (mapData.minZoom * scaleAdjustment)..(mapData.maxZoom * scaleAdjustment),
+                    navigator = navigator,
+                    initial = navigator.initial(mapData, room, mapData.initialZoom * scaleAdjustment),
                     onHowToFindVenue = if (onHowToFindVenue != null && venueAddress != null) {
                         { onHowToFindVenue(venueAddress) }
                     } else {
@@ -194,8 +188,6 @@ fun StaticMap(
     svgsByPath: Map<String, String>,
 ) {
     val floorIndex = room.floorIndex
-    val offset = Offset(room.offsetX, room.offsetY)
-
     val floor = mapData.floors[floorIndex]
     val svgData =
         svgsByPath[if (KotlinConfTheme.colors.isDark) floor.svgPathDark else floor.svgPathLight]
@@ -207,57 +199,61 @@ fun StaticMap(
         val scaleAdjustment = containerSize.maxWidth / svg.width
         val initialZoom = scaleAdjustment * mapData.initialZoom * 1.5f
 
+        val navigator = remember(svg) { MapNavigator(svg.width, svg.height, initialZoom..initialZoom) }
+
         Map(
             svg = svg,
-            state = rememberMapState(initialZoom, offset.asSvgOffset(svg)),
+            state = rememberMapState(navigator.initial(mapData, room, initialZoom)),
             modifier = modifier,
-            interactive = false,
         )
     }
 }
 
-private class MapState(
-    initialZoom: Float,
-    initialOffset: Offset,
-) {
-    val scale = Animatable(initialZoom)
-    val offsetX = Animatable(initialOffset.x)
-    val offsetY = Animatable(initialOffset.y)
+private class MapState(initial: MapViewport) {
+    val scale = Animatable(initial.scale)
+    val offsetX = Animatable(initial.offsetX)
+    val offsetY = Animatable(initial.offsetY)
+
+    val viewport get() = MapViewport(scale.value, offsetX.value, offsetY.value)
+
+    suspend fun snapTo(target: MapViewport) {
+        scale.snapTo(target.scale)
+        offsetX.snapTo(target.offsetX)
+        offsetY.snapTo(target.offsetY)
+    }
+
+    suspend fun animateTo(target: MapViewport) = coroutineScope {
+        val spec = tween<Float>(500, easing = EaseOutCubic)
+        launch { scale.animateTo(target.scale, spec) }
+        launch { offsetX.animateTo(target.offsetX, spec) }
+        launch { offsetY.animateTo(target.offsetY, spec) }
+    }
 }
 
 private val mapStateSaver = Saver<MapState, List<Float>>(
     save = { listOf(it.scale.value, it.offsetX.value, it.offsetY.value) },
-    restore = { values ->
-        val (scale, offsetX, offsetY) = values
-        MapState(scale, Offset(offsetX, offsetY))
-    }
+    restore = { (scale, offsetX, offsetY) -> MapState(MapViewport(scale, offsetX, offsetY)) },
 )
 
 @Composable
-private fun rememberMapState(initialZoom: Float, initialOffset: Offset): MapState {
-    return rememberSaveable(saver = mapStateSaver) {
-        MapState(initialZoom, initialOffset)
-    }
-}
+private fun rememberMapState(initial: MapViewport): MapState =
+    rememberSaveable(saver = mapStateSaver) { MapState(initial) }
 
 @Composable
 private fun MapWithControls(
     svg: Svg,
-    initialZoom: Float,
-    initialOffset: Offset,
-    zoomRange: ClosedFloatingPointRange<Float>,
+    navigator: MapNavigator,
+    initial: MapViewport,
     onHowToFindVenue: (() -> Unit)?,
 ) {
-    val state = rememberMapState(initialZoom, initialOffset)
+    val state = rememberMapState(initial)
     val scope = rememberCoroutineScope()
-    val spec = remember { tween<Float>(500, easing = EaseOutCubic) }
 
     Box(Modifier.fillMaxSize()) {
         Map(
             svg = svg,
             state = state,
-            zoomRange = zoomRange,
-            interactive = true,
+            navigator = navigator,
         )
 
         val buttonEdgePadding = 12.dp
@@ -270,28 +266,14 @@ private fun MapWithControls(
         ) {
             OverlayIconButton(
                 icon = Res.drawable.plus_24,
-                enabled = state.scale.value < zoomRange.endInclusive,
-                onClick = {
-                    scope.launch {
-                        state.scale.animateTo(
-                            targetValue = (state.scale.value * 2f).coerceIn(zoomRange),
-                            animationSpec = spec,
-                        )
-                    }
-                },
+                enabled = navigator.canZoomIn(state.viewport),
+                onClick = { scope.launch { state.animateTo(navigator.zoomIn(state.viewport)) } },
                 contentDescription = stringResource(Res.string.map_zoom_in),
             )
             OverlayIconButton(
                 icon = Res.drawable.minus_24,
-                enabled = state.scale.value > zoomRange.start,
-                onClick = {
-                    scope.launch {
-                        state.scale.animateTo(
-                            targetValue = (state.scale.value / 2f).coerceIn(zoomRange),
-                            animationSpec = spec,
-                        )
-                    }
-                },
+                enabled = navigator.canZoomOut(state.viewport),
+                onClick = { scope.launch { state.animateTo(navigator.zoomOut(state.viewport)) } },
                 contentDescription = stringResource(Res.string.map_zoom_out),
             )
         }
@@ -316,55 +298,28 @@ private fun Map(
     svg: Svg,
     state: MapState,
     modifier: Modifier = Modifier,
-    zoomRange: ClosedFloatingPointRange<Float> = 0.5f..5f,
-    interactive: Boolean = true,
+    navigator: MapNavigator? = null, // Null for a map that doesn't move
 ) {
     val scope = rememberCoroutineScope()
-    val spec = remember { tween<Float>(500, easing = EaseOutCubic) }
 
-    val validOffsetX = (-svg.width * 0.5f)..(svg.width * 0.5f)
-    val validOffsetY = (-svg.height * 0.5f)..(svg.height * 0.5f)
-
-    val interactiveModifiers = if (!interactive) {
+    val interactiveModifiers = if (navigator == null) {
         Modifier
     } else {
         Modifier
             .transformable(rememberTransformableState { _, zoomChange, panChange, _ ->
                 scope.launch {
-                    state.scale.snapTo((state.scale.value * zoomChange).coerceIn(zoomRange))
-                    state.offsetX.snapTo(
-                        (state.offsetX.value + panChange.x / state.scale.value).coerceIn(
-                            validOffsetX
-                        )
-                    )
-                    state.offsetY.snapTo(
-                        (state.offsetY.value + panChange.y / state.scale.value).coerceIn(
-                            validOffsetY
-                        )
-                    )
+                    state.snapTo(navigator.transform(state.viewport, zoomChange, panChange.x, panChange.y))
                 }
             })
-            .pointerInput(Unit) {
+            .pointerInput(navigator) {
                 detectTapGestures(
                     onDoubleTap = { tapOffset ->
-                        if (state.scale.value >= zoomRange.endInclusive - 0.1f) {
-                            scope.launch { state.scale.animateTo(state.scale.value / 2f, spec) }
-                        } else {
-                            val newScale = (state.scale.value * 2f).coerceIn(zoomRange)
-
-                            val newOffsetX =
-                                (state.offsetX.value + (size.width / 2 - tapOffset.x) / 2 / state.scale.value)
-                                    .coerceIn(validOffsetX)
-                            val newOffsetY =
-                                (state.offsetY.value + (size.height / 2 - tapOffset.y) / 2 / state.scale.value)
-                                    .coerceIn(validOffsetY)
-
-                            scope.launch {
-                                launch { state.scale.animateTo(newScale, spec) }
-                                launch { state.offsetX.animateTo(newOffsetX, spec) }
-                                launch { state.offsetY.animateTo(newOffsetY, spec) }
-                            }
-                        }
+                        val target = navigator.doubleTap(
+                            viewport = state.viewport,
+                            tapX = tapOffset.x - size.width / 2,
+                            tapY = tapOffset.y - size.height / 2,
+                        )
+                        scope.launch { state.animateTo(target) }
                     }
                 )
             }

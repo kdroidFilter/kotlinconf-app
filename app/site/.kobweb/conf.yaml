@@ -1,0 +1,13 @@
+site:
+  title: "KotlinConf"
+
+server:
+  files:
+    dev:
+      contentRoot: "build/processedResources/js/main/public"
+      script: "build/kobweb/bundle/dev/kotlinconf.js"
+    prod:
+      script: "build/kobweb/bundle/prod/kotlinconf.js"
+      siteRoot: ".kobweb/site"
+
+  port: 8302

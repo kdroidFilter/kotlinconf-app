@@ -186,15 +186,7 @@ fun ScheduleScreen(
                 AnimatedVisibility(!isSearch) {
                     // Day switcher selection state calculated from the scroll state
                     val conferenceDates = days.map { it.date }
-                    val computedDayIndex by derivedStateOf {
-                        items.asSequence()
-                            .take(listState.firstVisibleItemIndex + 1)
-                            .findLast { it is DayHeaderItem }
-                            ?.let {
-                                val visibleDate = (it as DayHeaderItem).value.date
-                                conferenceDates.indexOf(visibleDate)
-                            } ?: 0
-                    }
+                    val computedDayIndex by derivedStateOf { content.dayIndexAt(listState.firstVisibleItemIndex) }
                     // Override for the day switcher selection
                     var targetDayIndex by remember { mutableStateOf<Int?>(null) }
                     val selectedDayIndex = targetDayIndex ?: computedDayIndex
@@ -271,31 +263,14 @@ private fun computeNowButtonState(
     state: ScheduleContent,
     listState: LazyListState,
     nowScrolling: Boolean,
-): NowButtonState? {
-    if (nowScrolling) return NowButtonState.Current
-
-    val firstActiveIndex = state.firstActiveIndex
-    val lastActiveIndex = state.lastActiveIndex
-
-    if (firstActiveIndex == -1 || lastActiveIndex == -1) return null
-
-    val firstVisible = listState.firstVisibleItemIndex
-    val lastVisible = listState.lastVisibleItemIndex
-
-    if (firstVisible == -1 || lastVisible == -1) return null
-
-    val lastFullyVisible = lastVisible - 1
-    if (lastFullyVisible < firstActiveIndex) {
-        return NowButtonState.Before
-    }
-
-    val firstMostlyVisible =
-        firstVisible + (if (listState.firstVisibleItemScrollOffset > 50) 1 else 0)
-    if (firstMostlyVisible > lastActiveIndex) {
-        return NowButtonState.After
-    }
-
-    return NowButtonState.Current
+): NowButtonState? = if (nowScrolling) {
+    NowButtonState.Current
+} else {
+    state.nowButtonState(
+        firstVisibleItem = listState.firstVisibleItemIndex,
+        firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+        lastVisibleItem = listState.lastVisibleItemIndex,
+    )
 }
 
 private val LazyListState.lastVisibleItemIndex
