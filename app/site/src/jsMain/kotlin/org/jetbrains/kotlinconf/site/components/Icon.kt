@@ -91,7 +91,7 @@ private fun HTMLImageElement.fadeInOnLoad() {
     style.opacity = "0"
     addEventListener("load", {
         style.opacity = ""
-        asDynamic().animate(arrayOf(json("opacity" to 0), json("opacity" to 1)), json("duration" to 200))
+        asDynamic().animate(arrayOf(json("opacity" to 0), json("opacity" to 1)), json("fill" to "backwards", "duration" to 200))
     }, json("once" to true))
     addEventListener("error", { style.opacity = "" }, json("once" to true))
 }

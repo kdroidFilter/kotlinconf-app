@@ -13,7 +13,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import com.varabyte.kobweb.core.rememberPageContext
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
+import kotlinx.browser.document
 import kotlinx.browser.window
+import org.jetbrains.kotlinconf.site.components.NativeResizeObserver
 import org.jetbrains.kotlinconf.site.di.LocalAppGraph
 import org.w3c.dom.events.Event
 import kotlin.reflect.KClass
@@ -57,6 +59,8 @@ private object PageEntries {
     }
 }
 
+private val userScrolls = listOf("wheel", "touchmove", "keydown", "pointerdown")
+
 /** Gives [content], the current page, its [PageEntry], and puts the scroll back where it was. */
 @Composable
 fun PageEntryScope(content: @Composable () -> Unit) {
@@ -72,10 +76,22 @@ fun PageEntryScope(content: @Composable () -> Unit) {
     DisposableEffect(entry) {
         PageEntries.dropOld { savedStates.removeState(it.id) }
         window.history.asDynamic().scrollRestoration = "manual"
-        window.scrollTo(0.0, entry.scrollY)
+        val restored = entry.scrollY
+        window.scrollTo(0.0, restored)
+        // A page whose content comes some frames later is too short for it: again as it grows, before it is painted
+        val growth = NativeResizeObserver { if (window.scrollY < restored) window.scrollTo(0.0, restored) }
+        val stop: (Event) -> Unit = { growth.disconnect() }
+        if (window.scrollY < restored) growth.observe(document.body!!)
+        val timeout = window.setTimeout({ growth.disconnect() }, 1000)
+        userScrolls.forEach { window.addEventListener(it, stop) }
         val listener: (Event) -> Unit = { entry.scrollY = window.scrollY }
         window.addEventListener("scroll", listener)
-        onDispose { window.removeEventListener("scroll", listener) }
+        onDispose {
+            growth.disconnect()
+            window.clearTimeout(timeout)
+            userScrolls.forEach { window.removeEventListener(it, stop) }
+            window.removeEventListener("scroll", listener)
+        }
     }
 }
 

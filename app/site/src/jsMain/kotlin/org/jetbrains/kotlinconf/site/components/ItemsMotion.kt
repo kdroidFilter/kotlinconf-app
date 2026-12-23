@@ -100,7 +100,7 @@ class ItemsMotion {
 
     private fun HTMLElement.play(from: Any, to: Any): dynamic {
         val spring = Motion.MediumLow
-        return asDynamic().animate(arrayOf(from, to), json("duration" to spring.milliseconds, "easing" to spring.easing))
+        return asDynamic().animate(arrayOf(from, to), json("fill" to "backwards", "duration" to spring.milliseconds, "easing" to spring.easing))
     }
 }
 

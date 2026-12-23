@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import com.varabyte.kobweb.compose.ui.Modifier
 import com.varabyte.kobweb.compose.ui.modifiers.*
+import com.varabyte.kobweb.compose.ui.thenUnless
 import com.varabyte.kobweb.compose.ui.toAttrs
 import com.varabyte.kobweb.core.Page
 import com.varabyte.kobweb.core.PageContext
@@ -29,6 +30,7 @@ import org.jetbrains.kotlinconf.SessionId
 import org.jetbrains.kotlinconf.screens.*
 import org.jetbrains.kotlinconf.site.components.*
 import org.jetbrains.kotlinconf.site.di.LocalAppGraph
+import org.jetbrains.kotlinconf.site.navigation.LocalPageEntry
 import org.jetbrains.kotlinconf.site.navigation.SiteRoutes
 import org.jetbrains.kotlinconf.site.navigation.pageViewModel
 import org.jetbrains.kotlinconf.site.resources.Icons
@@ -122,6 +124,11 @@ private fun Schedule() {
         val motion = remember { ItemsMotion() }
         motion.Changes(remember(shown.items) { shown.items.map { it.key } }, keepFirst = !search.isOpen, layout = filtersOpen)
         val dayInfos by viewModel.dayInfoMap.collectAsState()
+        val scrollY = LocalPageEntry.current.scrollY
+        val drawing = remember {
+            ItemsDrawing(itemHeights).apply { start(shown.items, { it.key }, { it.estimatedHeight }, scrollY, shown.firstActiveIndex) }
+        }
+        LaunchedEffect(shown.items) { drawing.finish(shown.items.map { it.key }) { scroll.container } }
         Div({
             ref {
                 scroll.container = it
@@ -134,7 +141,9 @@ private fun Schedule() {
         }) {
             shown.items.forEach { item ->
                 key(item.key) {
-                    Div { ScheduleItem(item, dayInfos, search.isOpen) { id, on -> viewModel.onBookmark(id, on) } }
+                    ItemPlace(item, drawing) {
+                        ScheduleItem(item, dayInfos, search.isOpen) { id, on -> viewModel.onBookmark(id, on) }
+                    }
                 }
             }
         }
@@ -203,6 +212,28 @@ private val ScheduleListItem.key: Any
         is TimeSlotTitleItem -> value.startsAt.toString()
         is NoBookmarksItem -> id
     }
+
+private val itemHeights = mutableMapOf<Any, Double>()
+
+private val ScheduleListItem.estimatedHeight: Double
+    get() = when (this) {
+        is DaySeparatorItem -> 48.0
+        is DayHeaderItem -> 135.0
+        is TimeSlotTitleItem -> 58.0
+        is SessionItem -> if (WindowSize.isCompact) 250.0 else 228.0
+        is ServiceEventItem -> 67.0
+        is ServiceEventGroupItem -> 15.0 + 52 * value.size
+        is NoBookmarksItem -> 48.0
+    }
+
+/** An item, or the room it will take. */
+@Composable
+private fun ItemPlace(item: ScheduleListItem, drawing: ItemsDrawing, content: @Composable () -> Unit) {
+    val drawn = drawing.isDrawn(item.key)
+    Div(Modifier.thenUnless(drawn) { Modifier.height(drawing.height(item.key, item.estimatedHeight).px) }.toAttrs()) {
+        if (drawn) content()
+    }
+}
 
 private val cardMargin = Modifier.margin(topBottom = 8.px, leftRight = 12.px)
 

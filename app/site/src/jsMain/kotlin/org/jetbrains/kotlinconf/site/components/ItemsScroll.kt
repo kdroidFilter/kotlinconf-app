@@ -36,7 +36,7 @@ class ItemsScroll {
         }
     private val observer = NativeResizeObserver { keepFirst() }
 
-    /** The first item on screen and its distance to the header. */
+    /** The first item on screen and its place in the page, from the header: a scroll doesn't change it. */
     private var anchor: Pair<HTMLElement, Double>? = null
     var visible by mutableStateOf(VisibleItems())
         private set
@@ -52,15 +52,15 @@ class ItemsScroll {
         val first = items.firstIndex { it.bottom >= top + 1 }.coerceAtMost(items.length - 1)
         val last = items.firstIndex { it.top >= bottom } - 1
         val element = items.item(first) as HTMLElement
-        anchor = element to element.getBoundingClientRect().top - top
+        anchor = element to element.getBoundingClientRect().top - top + window.scrollY
         visible = VisibleItems(first, (top - items.item(first)!!.getBoundingClientRect().top).toInt(), last)
     }
 
     /** An item above that grows pushes nothing on screen, as in a `LazyColumn`; not all browsers do it by themselves. */
     private fun keepFirst() {
         // At the top, what comes above is to be seen
-        anchor?.takeIf { window.scrollY > 0 }?.let { (element, distance) ->
-            val moved = element.getBoundingClientRect().top - top - distance
+        anchor?.takeIf { window.scrollY > 0 }?.let { (element, place) ->
+            val moved = element.getBoundingClientRect().top - top + window.scrollY - place
             if (element.isConnected && abs(moved) >= 1) {
                 window.scrollBy(ScrollToOptions(top = moved, behavior = ScrollBehavior.INSTANT))
             }

@@ -106,17 +106,19 @@ rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 // hold the page's thread before. Without a shot, or when it is late, it starts at once
 const show = (pick, script) => `(() => {
 let started = false;
+const clean = () => document.querySelectorAll('#shot, style.shot').forEach((e) => e.remove());
 const start = () => {
     if (started) return;
     started = true;
     document.head.append(Object.assign(document.createElement('script'), { src: '${script}' }));
 };
-if (window.__prerendering) return start();
+const alone = () => { clean(); start(); };
+if (window.__prerendering) return alone();
 const name = ${pick};
 const language = (${config.language})();
 const size = ${JSON.stringify(config.sizes.map(({ name, query, systems }) => [name, query, systems.map((s) => [s.name, s.test])]))}.find(([, query]) => !query || matchMedia(query).matches);
 const system = size[2].find(([, test]) => !test || new RegExp(test).test(navigator.userAgent));
-if (!name || !language || !system) return start();
+if (!name || !language || !system) return alone();
 setTimeout(start, 1000);
 (${config.ahead ?? '() => []'})(language).forEach((file) => document.head.append(
     Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: '${root}' + file }),
@@ -133,7 +135,7 @@ fetch('${root}/shots/' + [name, size[0], system[0], language].join('-') + '.html
         shot.innerHTML = saved.slice(line + 1);
         const wanted = enough(shot.querySelector('main')) * 0.8;
         const ready = () => enough(root.querySelector('main')) >= wanted;
-        if (ready()) return start();
+        if (ready()) return alone();
         Object.assign(document.documentElement, { lang: page.lang, dir: page.dir });
         document.documentElement.style.cssText += page.style;
         root.style.visibility = 'hidden';
@@ -142,7 +144,7 @@ fetch('${root}/shots/' + [name, size[0], system[0], language].join('-') + '.html
         const until = performance.now() + 12000;
         const watch = () => {
             if (!ready() && until > performance.now()) return requestAnimationFrame(watch);
-            shot.remove();
+            clean();
             root.style.visibility = '';
             performance.mark('app');
         };
@@ -150,8 +152,8 @@ fetch('${root}/shots/' + [name, size[0], system[0], language].join('-') + '.html
         // Once a frame showed it
         requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(start)));
     };
-    if (saved) begin(); else start();
-}).catch(start);
+    if (saved) begin(); else alone();
+}).catch(alone);
 })();`;
 const style = '<style>body{position:relative}#shot{position:absolute;inset:0 0 auto;z-index:1}#shot,#shot *{animation:none!important;transition:none!important}</style>';
 for (const { files, pick } of config.shown) {
@@ -160,11 +162,12 @@ for (const { files, pick } of config.shown) {
         // What the export drew of the page gives way to its content; its styles stay
         const start = html.indexOf('>', html.indexOf('id="_kobweb-root"')) + 1;
         const end = html.lastIndexOf('</div>', html.lastIndexOf('<script src='));
-        const styles = html.slice(start, end).match(/<style[\s\S]*?<\/style>/g)?.join('\n') ?? '';
+        // in the head, as the app empties the root before it draws its own
+        const styles = (html.slice(start, end).match(/<style[\s\S]*?<\/style>/g)?.join('\n') ?? '').replaceAll('<style', '<style class="shot"');
         const [tag, script] = /<script src="([^"]+)"><\/script>/.exec(html.slice(end));
-        const kept = html.slice(0, start) + styles + html.slice(end).replace(tag, '');
+        const kept = html.slice(0, start) + html.slice(end).replace(tag, '');
         const fonts = (config.fonts ?? []).map((font) => `<link rel="preload" as="font" type="font/woff2" crossorigin href="${root}${font}">`).join('');
-        const head = `<link rel="preload" as="script" href="${script}">${fonts}${style}<script>${show(pick, script)}</script></head>`;
+        const head = `<link rel="preload" as="script" href="${script}">${fonts}${styles}${style}<script>${show(pick, script)}</script></head>`;
         writeFileSync(path.join(site, file), kept.replace('</head>', () => head));
     }
 }
