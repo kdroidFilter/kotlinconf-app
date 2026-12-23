@@ -20,6 +20,10 @@ private val siteDescription =
 
 kobweb {
     app {
+        export {
+            // Sessions, speakers… come with the conference's data: a static host answers their addresses with this page
+            addExtraRoute("/sessions/0", exportPath = "404.html")
+        }
         index {
             lang.set("en")
             description.set(siteDescription)

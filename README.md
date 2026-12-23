@@ -28,4 +28,18 @@ To build the project locally:
    * iOS: use `KotlinConfAppScheme`
    * Desktop: `./gradlew :app:desktopApp:hotRun -DmainClass=org.jetbrains.kotlinconf.MainKt`
    * Web: `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
+   * Website: `./gradlew :app:site:kobwebStart -t`, then http://localhost:8302 (`./gradlew :app:site:kobwebStop` to stop it)
    * Backend: `./gradlew :backend:run`
+
+### The website
+
+`app/site` is the app as a website, in Compose HTML with [Kobweb](https://kobweb.varabyte.com/): an address per screen,
+real links, selectable text. It draws the view models of `app/logic`, the module without UI it shares with every other
+client. Its production build is a folder of static files, `app/site/.kobweb/site`:
+
+```bash
+./gradlew :app:site:kobwebExport -PkobwebReuseServer=false -PkobwebEnv=DEV -PkobwebRunLayout=FULLSTACK -PkobwebBuildTarget=RELEASE -PkobwebExportLayout=STATIC
+```
+
+The host must answer unknown addresses with `404.html`, which draws the sessions, speakers and other pages that depend
+on the conference's data.
