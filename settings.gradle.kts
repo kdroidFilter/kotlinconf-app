@@ -36,6 +36,7 @@ include(":core")
 
 include(":backend")
 
+include(":app:logic")
 include(":app:shared")
 include(":app:ui-components")
 include(":app:androidApp")

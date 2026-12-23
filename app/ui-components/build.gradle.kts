@@ -39,6 +39,8 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            api(project(":core"))
+
             api(libs.compose.runtime)
             api(libs.compose.foundation)
             api(libs.compose.animation)

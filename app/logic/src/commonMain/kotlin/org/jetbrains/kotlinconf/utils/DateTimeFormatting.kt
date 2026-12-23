@@ -32,20 +32,20 @@ object DateTimeFormatting {
         year()
     }
 
-    internal fun time(dateTime: LocalDateTime): String = dateTime.format(timeFormat)
+    fun time(dateTime: LocalDateTime): String = dateTime.format(timeFormat)
 
-    internal fun date(dateTime: LocalDateTime): String = date(dateTime.date)
+    fun date(dateTime: LocalDateTime): String = date(dateTime.date)
 
-    internal fun date(date: LocalDate): String = date.format(dateFormat)
+    fun date(date: LocalDate): String = date.format(dateFormat)
 
-    internal fun month(date: LocalDate): String = date.format(monthFormat)
+    fun month(date: LocalDate): String = date.format(monthFormat)
 
-    internal fun dateWithYear(dateTime: LocalDateTime): String = dateTime.format(dateWithYearFormat)
+    fun dateWithYear(dateTime: LocalDateTime): String = dateTime.format(dateWithYearFormat)
 
-    internal fun timeToTime(start: LocalDateTime, end: LocalDateTime): String = "${time(start)} – ${time(end)}"
+    fun timeToTime(start: LocalDateTime, end: LocalDateTime): String = "${time(start)} – ${time(end)}"
 
-    internal fun dateAndTime(dateTime: LocalDateTime): String = "${date(dateTime)}, ${time(dateTime)}"
+    fun dateAndTime(dateTime: LocalDateTime): String = "${date(dateTime)}, ${time(dateTime)}"
 
-    internal fun dateAndTime(start: LocalDateTime, end: LocalDateTime): String = "${date(start)}, ${time(start)} – ${time(end)}"
+    fun dateAndTime(start: LocalDateTime, end: LocalDateTime): String = "${date(start)}, ${time(start)} – ${time(end)}"
 
 }

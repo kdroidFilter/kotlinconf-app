@@ -35,10 +35,6 @@ import org.jetbrains.kotlinconf.ui.generated.resources.kodee_small_positive_outl
 import org.jetbrains.kotlinconf.ui.theme.KotlinConfTheme
 import org.jetbrains.kotlinconf.ui.utils.ComponentPreview
 
-enum class Emotion {
-    Negative, Neutral, Positive;
-}
-
 @Composable
 private fun ratingDescription(emotion: Emotion): String {
     return when (emotion) {

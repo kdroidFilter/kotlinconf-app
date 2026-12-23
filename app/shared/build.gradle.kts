@@ -52,7 +52,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            api(project(":core"))
+            api(project(":app:logic"))
             api(project(":app:ui-components"))
 
             api(libs.compose.runtime)

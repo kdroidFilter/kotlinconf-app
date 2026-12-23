@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
-import org.jetbrains.kotlinconf.generated.resources.Res
 import org.jetbrains.kotlinconf.utils.performSearch
 
 data class LibraryWithHighlights(
@@ -28,11 +27,13 @@ data class LibraryWithHighlights(
 
 @ContributesIntoMap(AppScope::class)
 @ViewModelKey
-class LicensesViewModel : ViewModel() {
+class LicensesViewModel(
+    private val libraryDefinitions: LibraryDefinitions,
+) : ViewModel() {
     private var searchText = MutableStateFlow("")
     private val libraries = flow {
         Libs.Builder()
-            .withJson(Res.readBytes("files/aboutlibraries.json").decodeToString())
+            .withJson(libraryDefinitions.readJson())
             .build()
             .libraries
             .sortedBy { it.name }

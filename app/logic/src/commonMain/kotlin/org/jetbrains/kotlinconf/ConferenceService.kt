@@ -23,17 +23,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.kotlinconf.LocalNotificationId.Type
 import org.jetbrains.kotlinconf.di.YearGraph
 import org.jetbrains.kotlinconf.flags.FakeGoldenKodeeData
 import org.jetbrains.kotlinconf.flags.FlagsManager
-import org.jetbrains.kotlinconf.generated.resources.Res
-import org.jetbrains.kotlinconf.generated.resources.notification_session_already_started
-import org.jetbrains.kotlinconf.generated.resources.notification_session_finished
-import org.jetbrains.kotlinconf.generated.resources.notification_session_how_was_it
-import org.jetbrains.kotlinconf.generated.resources.notification_session_starting_soon
-import org.jetbrains.kotlinconf.generated.resources.notification_session_starts_in_5_min
 import org.jetbrains.kotlinconf.network.ApplicationApi
 import org.jetbrains.kotlinconf.storage.ApplicationStorage
 import org.jetbrains.kotlinconf.storage.YearlyStorage
@@ -50,6 +43,7 @@ class ConferenceService(
     private val timeProvider: TimeProvider,
     private val yearGraphFactory: YearGraph.Factory,
     private val localNotificationService: LocalNotificationService,
+    private val notificationTexts: SessionNotificationTexts,
     private val flagsManager: FlagsManager,
     private val scope: CoroutineScope,
     logger: Logger,
@@ -421,19 +415,19 @@ class ConferenceService(
                 time = reminderTime,
                 localNotificationId = LocalNotificationId(Type.SessionStart, sessionId.id),
                 title = title,
-                message = getString(Res.string.notification_session_starts_in_5_min, room),
+                message = notificationTexts.startsInFiveMinutes(room),
             )
 
             startsSoon -> localNotificationService.post(
                 localNotificationId = LocalNotificationId(Type.SessionStart, sessionId.id),
                 title = title,
-                message = getString(Res.string.notification_session_starting_soon, room),
+                message = notificationTexts.startingSoon(room),
             )
 
             isLive -> localNotificationService.post(
                 localNotificationId = LocalNotificationId(Type.SessionStart, sessionId.id),
                 title = title,
-                message = getString(Res.string.notification_session_already_started, room),
+                message = notificationTexts.alreadyStarted(room),
             )
         }
 
@@ -442,8 +436,8 @@ class ConferenceService(
             localNotificationService.post(
                 time = end,
                 localNotificationId = LocalNotificationId(Type.SessionEnd, sessionId.id),
-                title = getString(Res.string.notification_session_finished, title),
-                message = getString(Res.string.notification_session_how_was_it),
+                title = notificationTexts.finished(title),
+                message = notificationTexts.howWasIt(),
             )
         }
     }

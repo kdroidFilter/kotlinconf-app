@@ -30,12 +30,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.map
 import org.jetbrains.kotlinconf.ConferenceService
 import org.jetbrains.kotlinconf.LocalAppGraph
 import org.jetbrains.kotlinconf.LocalMapHandler
-import org.jetbrains.kotlinconf.LocalNotificationId
 import org.jetbrains.kotlinconf.SessionId
 import org.jetbrains.kotlinconf.ThemeChangeAnimation
 import org.jetbrains.kotlinconf.URLs
@@ -72,23 +70,6 @@ import org.jetbrains.kotlinconf.utils.DateTimeFormatting
 import org.jetbrains.kotlinconf.utils.getStoreUrl
 import org.jetbrains.kotlinconf.utils.topInsetPadding
 import org.jetbrains.kotlinconf.screens.DeveloperMenuScreen as DeveloperMenuScreenContent
-
-fun navigateByLocalNotificationId(notificationId: String) {
-    LocalNotificationId.parse(notificationId)?.let {
-        when (it.type) {
-            LocalNotificationId.Type.SessionStart, LocalNotificationId.Type.SessionEnd ->
-                navigateToSession(SessionId(it.id))
-        }
-    }
-}
-
-fun navigateToSession(sessionId: SessionId) {
-    notificationNavRequests.trySend(NavRequest(ScheduleScreen, SessionScreen(sessionId)))
-}
-
-data class NavRequest(val topLevelRoute: TopLevelRoute, val targetRoute: AppRoute)
-
-private val notificationNavRequests = Channel<NavRequest>(capacity = 1)
 
 @Composable
 private fun NotificationHandler(navigator: Navigator) {

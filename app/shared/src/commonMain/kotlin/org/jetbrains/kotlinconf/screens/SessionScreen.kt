@@ -180,10 +180,11 @@ private fun VideoLink(
     session: SessionCardView,
     onWatchVideo: (String) -> Unit
 ) {
-    if (session.videoUrl != null) {
+    val videoUrl = session.videoUrl
+    if (videoUrl != null) {
         PageMenuItem(
             label = stringResource(Res.string.session_watch_video),
-            onClick = { onWatchVideo(session.videoUrl) },
+            onClick = { onWatchVideo(videoUrl) },
             drawableStart = Res.drawable.play_video,
             drawableEnd = Res.drawable.arrow_up_right_24,
             modifier = Modifier.padding(bottom = 12.dp),

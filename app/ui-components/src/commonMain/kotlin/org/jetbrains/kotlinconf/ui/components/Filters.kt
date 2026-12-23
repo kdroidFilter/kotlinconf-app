@@ -57,16 +57,6 @@ import org.jetbrains.kotlinconf.ui.generated.resources.up_24
 import org.jetbrains.kotlinconf.ui.theme.KotlinConfTheme
 import org.jetbrains.kotlinconf.ui.utils.ComponentPreview
 
-enum class FilterItemType {
-    Category, Level, Format,
-}
-
-data class FilterItem(
-    val type: FilterItemType,
-    val value: String,
-    val isSelected: Boolean,
-)
-
 @Composable
 fun Filters(
     tags: List<FilterItem>,
