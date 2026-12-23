@@ -1,3 +1,7 @@
+> **Unofficial fork.** The branch `kobweb` adds the app as a website, in Compose HTML with [Kobweb](https://kobweb.varabyte.com/),
+> over the view models of the original: **https://kdroidfilter.github.io/kotlinconf-app/**. The app, its name and its design belong to
+> [JetBrains](https://github.com/JetBrains/kotlinconf-app).
+
 [![JetBrains official project](http://jb.gg/badges/official.svg)](https://confluence.jetbrains.com/display/ALL/JetBrains+on+GitHub) 
 
 # KotlinConf App
@@ -42,4 +46,5 @@ client. Its production build is a folder of static files, `app/site/.kobweb/site
 ```
 
 The host must answer unknown addresses with `404.html`, which draws the sessions, speakers and other pages that depend
-on the conference's data.
+on the conference's data. Under a path, as on GitHub Pages: `basePath: "kotlinconf-app"` under `site:` in
+`app/site/.kobweb/conf.yaml` before the export.

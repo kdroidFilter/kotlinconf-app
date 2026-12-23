@@ -37,20 +37,20 @@ kobweb {
                     "og:title" to "KotlinConf",
                     "og:site_name" to "KotlinConf",
                     "og:description" to siteDescription,
-                    "og:image" to "/images/KotlinConf-icon-360.png",
+                    "og:image" to basePath.prependTo("/images/KotlinConf-icon-360.png"),
                     "og:type" to "website",
                 ).forEach { (property, value) ->
                     meta(content = value) { attributes["property"] = property }
                 }
-                link(rel = "manifest", href = "/manifest.json")
+                link(rel = "manifest", href = basePath.prependTo("/manifest.json"))
                 listOf("regular", "semibold").forEach { weight ->
-                    link(rel = "preload", href = "/fonts/jetbrains_sans_$weight.ttf") {
+                    link(rel = "preload", href = basePath.prependTo("/fonts/jetbrains_sans_$weight.ttf")) {
                         attributes["as"] = "font"
                         attributes["crossorigin"] = ""
                     }
                 }
-                link(rel = "stylesheet", href = "/fonts/fonts.css")
-                script { unsafe { raw(file("head.js").readText()) } }
+                link(rel = "stylesheet", href = basePath.prependTo("/fonts/fonts.css"))
+                script { unsafe { raw(file("head.js").readText().replace("/service-worker.js", basePath.prependTo("/service-worker.js"))) } }
             }
         }
     }
