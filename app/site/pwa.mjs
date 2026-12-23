@@ -31,7 +31,10 @@ const workerFile = path.join(site, 'service-worker.js');
 const own = existsSync(workerFile) ? readFileSync(workerFile, 'utf8') : '';
 if (own.includes('const FILES = ')) throw new Error('Already done: export the site again first');
 // The path the site was exported for, "" at the root of its host
-const root = /(?:src|href)="([^":]*)\/[^/"]+\.js"/.exec(readFileSync(path.join(site, 'index.html'), 'utf8'))[1];
+const home = readFileSync(path.join(site, 'index.html'), 'utf8');
+const root = (/<script src="([^":]*)\/[^/"]+\.js"><\/script>\s*<\/body>/.exec(home) ?? /<link rel="preload" as="script" href="([^":]*)\/[^/"]+\.js"/.exec(home))[1];
+// Files that aren't pages of the site, though they may end with .html
+const apart = (name) => (config.apart ?? []).some((pattern) => pattern.test(name));
 
 // Runs in the head of each page
 const register = `(() => {
@@ -64,7 +67,7 @@ addEventListener('load', async () => {
 });
 })();`;
 
-for (const page of readdirSync(site, { recursive: true }).filter((name) => name.endsWith('.html') && !name.startsWith('shots'))) {
+for (const page of readdirSync(site, { recursive: true }).filter((name) => name.endsWith('.html') && !apart(name))) {
     const file = path.join(site, page);
     writeFileSync(file, readFileSync(file, 'utf8').replace('</head>', () => `<script>${register}</script></head>`));
 }
@@ -74,7 +77,7 @@ const names = readdirSync(site, { recursive: true })
     .filter((name) => statSync(path.join(site, name)).isFile() && !name.endsWith('.map') && !name.split('/').some((part) => part.startsWith('.')) && name !== 'service-worker.js')
     .sort();
 const files = Object.fromEntries(names.map((name) => [name, hashOf(readFileSync(path.join(site, name)))]));
-const core = names.filter((name) => !name.startsWith('shots/') && /\.(html|js|css|webmanifest)$/.test(name) || config.core.some((pattern) => pattern.test(name)));
+const core = names.filter((name) => !apart(name) && /\.(html|js|css|webmanifest)$/.test(name) || config.core.some((pattern) => pattern.test(name)));
 const version = hashOf(JSON.stringify(files) + own);
 
 writeFileSync(workerFile, `// Written by pwa.mjs
