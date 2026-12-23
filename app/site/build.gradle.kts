@@ -42,7 +42,9 @@ kobweb {
                 ).forEach { (property, value) ->
                     meta(content = value) { attributes["property"] = property }
                 }
+                link(rel = "preconnect", href = "https://kotlinconf-app-prod.labs.jb.gg") { attributes["crossorigin"] = "" }
                 link(rel = "manifest", href = basePath.prependTo("/manifest.json"))
+                link(rel = "apple-touch-icon", href = basePath.prependTo("/images/KotlinConf-icon-maskable-512.png"))
                 listOf("regular", "semibold").forEach { weight ->
                     link(rel = "preload", href = basePath.prependTo("/fonts/jetbrains_sans_$weight.ttf")) {
                         attributes["as"] = "font"
@@ -58,6 +60,14 @@ kobweb {
 
 kotlin {
     configAsKobwebApplication("kotlinconf")
+
+    js {
+        compilerOptions {
+            target = "es2015"
+            // Without it a Long is an object, and each computation on a date makes several
+            freeCompilerArgs.add("-Xes-long-as-bigint")
+        }
+    }
     compilerOptions.optIn.addAll(
         "kotlin.js.ExperimentalWasmJsInterop",
         "kotlin.time.ExperimentalTime",

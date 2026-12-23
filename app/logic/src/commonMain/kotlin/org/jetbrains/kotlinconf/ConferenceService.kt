@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -177,19 +178,20 @@ class ConferenceService(
         scope.launch { applicationStorage.setTheme(theme) }
     }
 
-    suspend fun loadConferenceData() {
-        val currentYearGraph = currentYearGraph.value ?: return
-        val storage = currentYearGraph.storage
-        val client = currentYearGraph.api
+    /** Asks the three answers at once: none needs another, and the server can be far. */
+    suspend fun loadConferenceData(): Unit = coroutineScope {
+        val yearGraph = currentYearGraph.value ?: return@coroutineScope
+        val storage = yearGraph.storage
+        val client = yearGraph.api
 
         // Load conference info (partners, days, about blocks, tags, map data)
-        client.downloadConferenceInfo()?.let { storage.setConferenceInfoCache(it) }
+        launch { client.downloadConferenceInfo()?.let { storage.setConferenceInfoCache(it) } }
 
         // Load Golden Kodee award data
-        client.downloadGoldenKodeeData()?.let { storage.setGoldenKodeeCache(it) }
+        launch { client.downloadGoldenKodeeData()?.let { storage.setGoldenKodeeCache(it) } }
 
         // Load conference schedule data
-        val newData = client.downloadConferenceData() ?: return
+        val newData = client.downloadConferenceData() ?: return@coroutineScope
         val oldData = storage.getConferenceCache().first()
 
         storage.setConferenceCache(newData)

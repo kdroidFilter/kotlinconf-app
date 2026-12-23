@@ -48,3 +48,17 @@ client. Its production build is a folder of static files, `app/site/.kobweb/site
 The host must answer unknown addresses with `404.html`, which draws the sessions, speakers and other pages that depend
 on the conference's data. Under a path, as on GitHub Pages: `basePath: "kotlinconf-app"` under `site:` in
 `app/site/.kobweb/conf.yaml` before the export.
+
+Two more steps after each export, in this order (Node 22+, the first with Chrome):
+
+```bash
+node app/site/prerender.mjs
+```
+
+```bash
+node app/site/pwa.mjs
+```
+
+`prerender.mjs` keeps what each page shows once its data is there, so that a visitor reads it before the app has started.
+`pwa.mjs` makes the site installable and usable offline: each file is cached under the hash of its content, and a new
+version replaces the old one whole. `node app/site/pwa.mjs check https://…/` then compares what is online with it.
